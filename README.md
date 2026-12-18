@@ -11,17 +11,17 @@
 
 <p align="center">
   <a href="https://github.com/cristinaoriol25/Running-remote/releases/latest">
-    <img src="https://img.shields.io/github/v/release/cristinaoriol25/Running-remote?label=Descargar%20APK&color=22C55E&style=for-the-badge" alt="Descargar última versión" />
+    <img src="https://img.shields.io/badge/Descargar_APK-v1.1.0-22C55E?style=for-the-badge&logo=android&logoColor=white" alt="Descargar APK v1.1.0" />
   </a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-38BDF8?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin + Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Android-7.0%2B-38BDF8?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin + Jetpack Compose" />
 </p>
 
 ---
 
 ## 📥 Descarga e Instalación (sin programar)
 
-1. Ve a la pestaña **[Releases](https://github.com/cristinaoriol25/Running-remote/releases/latest)** y descarga el archivo **`Running-remote-v1.1.0.apk`** (o `app-release.apk`) en tu móvil Android.
+1. Ve a **[Releases (v1.1.0)](https://github.com/cristinaoriol25/Running-remote/releases/latest)** y descarga el archivo **[`Running-remote-v1.1.0.apk`](https://github.com/cristinaoriol25/Running-remote/releases/latest/download/Running-remote-v1.1.0.apk)** en tu móvil Android.
 2. Ábrelo y pulsa **Instalar** *(si Android te pide permiso para instalar desde tu navegador/archivos, actívalo; si Play Protect avisa por ser una app fuera de Google Play, pulsa "Más detalles" → "Instalar de todas formas")*.
 3. **Cierra la app oficial FitShow** si la tienes abierta (las cintas BLE solo admiten una conexión a la vez).
 4. Enciende tu cinta, abre **Running Remote** y pulsa **Buscar Cinta BLE** arriba a la izquierda.
