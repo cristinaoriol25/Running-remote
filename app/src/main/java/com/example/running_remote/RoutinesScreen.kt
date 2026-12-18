@@ -85,7 +85,11 @@ fun RoutinesScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp)
+            ) {
                 Text(
                     text = "Mis Rutinas",
                     color = Color.White,
@@ -108,9 +112,9 @@ fun RoutinesScreen(
                     containerColor = Color(0xFF38BDF8),
                     contentColor = Color(0xFF0F172A)
                 ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Text("+ Nueva", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("+ Nueva", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
             }
         }
 
@@ -559,7 +563,7 @@ private fun RoutineEditorDialog(
                             .background(Color(0xFF0F172A))
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         OutlinedTextField(
                             value = step.minuteText,
@@ -571,7 +575,7 @@ private fun RoutineEditorDialog(
                             label = { Text("Min", fontSize = 11.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            modifier = Modifier.width(74.dp)
+                            modifier = Modifier.width(66.dp)
                         )
 
                         Spacer(modifier = Modifier.weight(1f))
@@ -584,8 +588,8 @@ private fun RoutineEditorDialog(
                             },
                             contentPadding = PaddingValues(0.dp),
                             modifier = Modifier
-                                .width(34.dp)
-                                .height(34.dp),
+                                .width(32.dp)
+                                .height(32.dp),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text("−", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -596,8 +600,8 @@ private fun RoutineEditorDialog(
                             color = Color(0xFF4ADE80),
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 15.sp,
-                            modifier = Modifier.width(38.dp)
+                            fontSize = 14.sp,
+                            modifier = Modifier.width(36.dp)
                         )
 
                         FilledTonalButton(
@@ -607,8 +611,8 @@ private fun RoutineEditorDialog(
                             },
                             contentPadding = PaddingValues(0.dp),
                             modifier = Modifier
-                                .width(34.dp)
-                                .height(34.dp),
+                                .width(32.dp)
+                                .height(32.dp),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text("+", fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -618,7 +622,7 @@ private fun RoutineEditorDialog(
                             TextButton(
                                 onClick = { steps.removeAt(index) },
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.width(28.dp)
+                                modifier = Modifier.width(26.dp)
                             ) {
                                 Text("✕", color = Color(0xFFF87171), fontSize = 14.sp)
                             }
