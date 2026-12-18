@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -97,7 +98,7 @@ fun RoutinesScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Cambia la velocidad automáticamente según el minuto",
+                    text = "Cambia la velocidad automáticamente (min:seg)",
                     color = Color(0xFF94A3B8),
                     fontSize = 12.sp
                 )
@@ -125,7 +126,7 @@ fun RoutinesScreen(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B))
             ) {
                 Text(
-                    text = "Todavía no tienes rutinas. Pulsa '+ Nueva' para crear tu primera rutina por minutos.",
+                    text = "Todavía no tienes rutinas. Pulsa '+ Nueva' para crear tu primera rutina por minutos y segundos.",
                     color = Color(0xFF94A3B8),
                     fontSize = 14.sp,
                     modifier = Modifier.padding(20.dp)
@@ -243,7 +244,7 @@ private fun ActiveRoutineCard(
                 Column {
                     Text("TIEMPO", color = Color(0xFF64748B), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        text = String.format(Locale.ROOT, "%02d:%02d", elapsed / 60, elapsed % 60),
+                        text = formatRoutineTime(elapsed),
                         color = Color.White,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
@@ -289,14 +290,14 @@ private fun ActiveRoutineCard(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = "Min ${step.minute} → ${String.format(Locale.ROOT, "%.1f", step.speedKmh)}",
+                            text = "${formatRoutineTime(step.atSeconds)} → ${String.format(Locale.ROOT, "%.1f", step.speedKmh)}",
                             color = txtColor,
                             fontSize = 11.sp,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
-                routine.autoStopMinute?.let { endMin ->
+                routine.autoStopSeconds?.let { endSec ->
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -304,7 +305,7 @@ private fun ActiveRoutineCard(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = "Fin $endMin'",
+                            text = "Fin ${formatRoutineTime(endSec)}",
                             color = Color(0xFFFCA5A5),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
@@ -409,7 +410,7 @@ private fun RoutineItemCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                routine.autoStopMinute?.let { stopMin ->
+                routine.autoStopSeconds?.let { stopSec ->
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -417,7 +418,7 @@ private fun RoutineItemCard(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "Stop min $stopMin",
+                            text = "Stop ${formatRoutineTime(stopSec)}",
                             color = Color(0xFF94A3B8),
                             fontSize = 11.sp
                         )
@@ -440,7 +441,7 @@ private fun RoutineItemCard(
                             .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "${step.minute}' → ${String.format(Locale.ROOT, "%.1f", step.speedKmh)} km/h",
+                            text = "${formatRoutineTime(step.atSeconds)} → ${String.format(Locale.ROOT, "%.1f", step.speedKmh)} km/h",
                             color = Color(0xFF38BDF8),
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace
@@ -489,6 +490,7 @@ private fun RoutineItemCard(
 private data class EditableStep(
     val id: String = UUID.randomUUID().toString(),
     val minuteText: String,
+    val secondText: String,
     val speedKmh: Float
 )
 
@@ -504,18 +506,29 @@ private fun RoutineEditorDialog(
             val existing = initialRoutine?.steps
             if (!existing.isNullOrEmpty()) {
                 existing.forEach {
-                    add(EditableStep(minuteText = it.minute.toString(), speedKmh = it.speedKmh))
+                    add(
+                        EditableStep(
+                            minuteText = it.minutesPart.toString(),
+                            secondText = String.format(Locale.ROOT, "%02d", it.secondsPart),
+                            speedKmh = it.speedKmh
+                        )
+                    )
                 }
             } else {
-                add(EditableStep(minuteText = "0", speedKmh = 3.0f))
-                add(EditableStep(minuteText = "8", speedKmh = 5.0f))
-                add(EditableStep(minuteText = "15", speedKmh = 3.0f))
+                add(EditableStep(minuteText = "0", secondText = "00", speedKmh = 3.0f))
+                add(EditableStep(minuteText = "5", secondText = "00", speedKmh = 5.0f))
+                add(EditableStep(minuteText = "12", secondText = "30", speedKmh = 3.0f))
             }
         }
     }
-    var enableAutoStop by remember { mutableStateOf(initialRoutine?.autoStopMinute != null) }
-    var autoStopText by remember {
-        mutableStateOf((initialRoutine?.autoStopMinute ?: 20).toString())
+    var enableAutoStop by remember { mutableStateOf(initialRoutine?.autoStopSeconds != null) }
+    var autoStopMinText by remember {
+        mutableStateOf(((initialRoutine?.autoStopSeconds ?: (20 * 60)) / 60).toString())
+    }
+    var autoStopSecText by remember {
+        mutableStateOf(
+            String.format(Locale.ROOT, "%02d", (initialRoutine?.autoStopSeconds ?: 0) % 60)
+        )
     }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -532,7 +545,7 @@ private fun RoutineEditorDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 430.dp)
+                    .heightIn(max = 440.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -549,82 +562,124 @@ private fun RoutineEditorDialog(
                 )
 
                 Text(
-                    text = "Cambios de velocidad por minuto",
+                    text = "Cambios de velocidad (Minutos : Segundos)",
                     color = Color(0xFF94A3B8),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 steps.forEachIndexed { index, step ->
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF0F172A))
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = step.minuteText,
-                            onValueChange = { input ->
-                                val digits = input.filter { it.isDigit() }.take(3)
-                                steps[index] = step.copy(minuteText = digits)
-                                validationError = null
-                            },
-                            label = { Text("Min", fontSize = 11.sp) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.width(66.dp)
-                        )
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        // Speed stepper (- / value / +)
-                        FilledTonalButton(
-                            onClick = {
-                                val next = ((step.speedKmh - 0.5f) * 10f).roundToInt() / 10f
-                                steps[index] = step.copy(speedKmh = next.coerceIn(0.5f, 12.0f))
-                            },
-                            contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(32.dp),
-                            shape = RoundedCornerShape(10.dp)
+                        // Row 1: Min : Seg + Delete
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("−", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            OutlinedTextField(
+                                value = step.minuteText,
+                                onValueChange = { input ->
+                                    val digits = input.filter { it.isDigit() }.take(3)
+                                    steps[index] = step.copy(minuteText = digits)
+                                    validationError = null
+                                },
+                                label = { Text("Min", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            Text(
+                                text = ":",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
+
+                            OutlinedTextField(
+                                value = step.secondText,
+                                onValueChange = { input ->
+                                    val digits = input.filter { it.isDigit() }.take(2)
+                                    steps[index] = step.copy(secondText = digits)
+                                    validationError = null
+                                },
+                                label = { Text("Seg", fontSize = 11.sp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            if (steps.size > 1) {
+                                TextButton(
+                                    onClick = { steps.removeAt(index) },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier.width(32.dp)
+                                ) {
+                                    Text("✕", color = Color(0xFFF87171), fontSize = 15.sp)
+                                }
+                            }
                         }
 
-                        Text(
-                            text = String.format(Locale.ROOT, "%.1f", step.speedKmh),
-                            color = Color(0xFF4ADE80),
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp,
-                            modifier = Modifier.width(36.dp)
-                        )
-
-                        FilledTonalButton(
-                            onClick = {
-                                val next = ((step.speedKmh + 0.5f) * 10f).roundToInt() / 10f
-                                steps[index] = step.copy(speedKmh = next.coerceIn(0.5f, 12.0f))
-                            },
-                            contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(32.dp),
-                            shape = RoundedCornerShape(10.dp)
+                        // Row 2: Speed stepper
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("+", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        }
+                            Text(
+                                text = "Velocidad",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 12.sp
+                            )
 
-                        if (steps.size > 1) {
-                            TextButton(
-                                onClick = { steps.removeAt(index) },
-                                contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.width(26.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("✕", color = Color(0xFFF87171), fontSize = 14.sp)
+                                FilledTonalButton(
+                                    onClick = {
+                                        val next = ((step.speedKmh - 0.5f) * 10f).roundToInt() / 10f
+                                        steps[index] = step.copy(speedKmh = next.coerceIn(0.5f, 12.0f))
+                                    },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier
+                                        .width(36.dp)
+                                        .height(34.dp),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("−", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                }
+
+                                Text(
+                                    text = String.format(Locale.ROOT, "%.1f km/h", step.speedKmh),
+                                    color = Color(0xFF4ADE80),
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 15.sp,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.width(82.dp)
+                                )
+
+                                FilledTonalButton(
+                                    onClick = {
+                                        val next = ((step.speedKmh + 0.5f) * 10f).roundToInt() / 10f
+                                        steps[index] = step.copy(speedKmh = next.coerceIn(0.5f, 12.0f))
+                                    },
+                                    contentPadding = PaddingValues(0.dp),
+                                    modifier = Modifier
+                                        .width(36.dp)
+                                        .height(34.dp),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("+", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                }
                             }
                         }
                     }
@@ -632,8 +687,19 @@ private fun RoutineEditorDialog(
 
                 OutlinedButton(
                     onClick = {
-                        val lastMin = steps.mapNotNull { it.minuteText.toIntOrNull() }.maxOrNull() ?: 0
-                        steps.add(EditableStep(minuteText = (lastMin + 5).toString(), speedKmh = 3.0f))
+                        val lastTotalSec = steps.mapNotNull {
+                            val m = it.minuteText.toIntOrNull() ?: 0
+                            val s = it.secondText.toIntOrNull() ?: 0
+                            m * 60 + s
+                        }.maxOrNull() ?: 0
+                        val nextSec = lastTotalSec + 60
+                        steps.add(
+                            EditableStep(
+                                minuteText = (nextSec / 60).toString(),
+                                secondText = String.format(Locale.ROOT, "%02d", nextSec % 60),
+                                speedKmh = 3.0f
+                            )
+                        )
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
@@ -650,7 +716,7 @@ private fun RoutineEditorDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Parada automática", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Detiene la cinta al llegar al minuto final", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                        Text("Detiene la cinta al llegar al tiempo final", color = Color(0xFF94A3B8), fontSize = 11.sp)
                     }
                     Switch(
                         checked = enableAutoStop,
@@ -659,14 +725,34 @@ private fun RoutineEditorDialog(
                 }
 
                 if (enableAutoStop) {
-                    OutlinedTextField(
-                        value = autoStopText,
-                        onValueChange = { autoStopText = it.filter { ch -> ch.isDigit() }.take(3) },
-                        label = { Text("Parar en el minuto") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = autoStopMinText,
+                            onValueChange = { autoStopMinText = it.filter { ch -> ch.isDigit() }.take(3) },
+                            label = { Text("Min fin") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = ":",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                        OutlinedTextField(
+                            value = autoStopSecText,
+                            onValueChange = { autoStopSecText = it.filter { ch -> ch.isDigit() }.take(2) },
+                            label = { Text("Seg fin") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 validationError?.let { err ->
@@ -677,23 +763,31 @@ private fun RoutineEditorDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsedSteps = steps.mapNotNull { s ->
-                        val min = s.minuteText.toIntOrNull() ?: return@mapNotNull null
-                        RoutineStep(minute = min, speedKmh = s.speedKmh)
-                    }.sortedBy { it.minute }
+                    val parsedSteps = mutableListOf<RoutineStep>()
+                    for (s in steps) {
+                        val min = s.minuteText.ifBlank { "0" }.toIntOrNull()
+                        val sec = s.secondText.ifBlank { "0" }.toIntOrNull()
+                        if (min == null || sec == null || min < 0 || sec < 0 || sec > 59) {
+                            validationError = "Revisa el tiempo: los segundos deben estar entre 00 y 59."
+                            return@Button
+                        }
+                        parsedSteps.add(RoutineStep(atSeconds = min * 60 + sec, speedKmh = s.speedKmh))
+                    }
 
-                    if (parsedSteps.isEmpty()) {
-                        validationError = "Añade al menos un cambio con un minuto válido."
+                    val sortedSteps = parsedSteps.distinctBy { it.atSeconds }.sortedBy { it.atSeconds }
+                    if (sortedSteps.isEmpty()) {
+                        validationError = "Añade al menos un cambio con un tiempo válido."
                         return@Button
                     }
 
-                    val autoStopMin = if (enableAutoStop) {
-                        val parsed = autoStopText.toIntOrNull()
-                        if (parsed == null || parsed <= 0) {
-                            validationError = "Indica un minuto válido (> 0) para la parada automática."
+                    val autoStopSec = if (enableAutoStop) {
+                        val m = autoStopMinText.ifBlank { "0" }.toIntOrNull()
+                        val s = autoStopSecText.ifBlank { "0" }.toIntOrNull()
+                        if (m == null || s == null || s < 0 || s > 59 || (m * 60 + s) <= 0) {
+                            validationError = "Indica un tiempo válido (> 00:00, segundos 00-59) para la parada automática."
                             return@Button
                         }
-                        parsed
+                        m * 60 + s
                     } else {
                         null
                     }
@@ -701,9 +795,9 @@ private fun RoutineEditorDialog(
                     onSave(
                         TreadmillRoutine(
                             id = initialRoutine?.id ?: UUID.randomUUID().toString(),
-                            name = name.trim().ifEmpty { "Rutina ${parsedSteps.first().speedKmh} km/h" },
-                            steps = parsedSteps,
-                            autoStopMinute = autoStopMin
+                            name = name.trim().ifEmpty { "Rutina ${sortedSteps.first().speedKmh} km/h" },
+                            steps = sortedSteps,
+                            autoStopSeconds = autoStopSec
                         )
                     )
                 }

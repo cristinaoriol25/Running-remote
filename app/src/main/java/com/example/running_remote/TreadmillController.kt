@@ -155,8 +155,8 @@ class TreadmillBleController(private val appContext: Context) {
         val cleaned = routine.copy(
             name = routine.name.trim().ifEmpty { "Mi Rutina" },
             steps = routine.steps
-                .distinctBy { it.minute }
-                .sortedBy { it.minute }
+                .distinctBy { it.atSeconds }
+                .sortedBy { it.atSeconds }
         )
         val idx = routines.indexOfFirst { it.id == cleaned.id }
         if (idx >= 0) {
@@ -180,7 +180,7 @@ class TreadmillBleController(private val appContext: Context) {
 
     fun startRoutine(routine: TreadmillRoutine) {
         val normalized = routine.copy(
-            steps = routine.steps.distinctBy { it.minute }.sortedBy { it.minute }
+            steps = routine.steps.distinctBy { it.atSeconds }.sortedBy { it.atSeconds }
         )
         if (normalized.steps.isEmpty()) {
             log("La rutina no tiene pasos configurados")
@@ -203,7 +203,7 @@ class TreadmillBleController(private val appContext: Context) {
             ensureSessionTickerRunning()
         }
 
-        val initialStepIndex = normalized.steps.indexOfFirst { it.minute == 0 }
+        val initialStepIndex = normalized.steps.indexOfFirst { it.atSeconds == 0 }
         if (initialStepIndex >= 0) {
             val initialSpeed = normalized.steps[initialStepIndex].speedKmh
             triggeredRoutineStepIndices.add(initialStepIndex)
@@ -286,16 +286,16 @@ class TreadmillBleController(private val appContext: Context) {
     private fun evaluateRoutineTick(routine: TreadmillRoutine) {
         for (i in routine.steps.indices) {
             val step = routine.steps[i]
-            if (i !in triggeredRoutineStepIndices && routineElapsedSeconds >= step.minute * 60) {
+            if (i !in triggeredRoutineStepIndices && routineElapsedSeconds >= step.atSeconds) {
                 triggeredRoutineStepIndices.add(i)
-                log("Rutina '${routine.name}' (min ${step.minute}) → ${String.format(Locale.ROOT, "%.1f", step.speedKmh)} km/h")
+                log("Rutina '${routine.name}' (${formatRoutineTime(step.atSeconds)}) → ${String.format(Locale.ROOT, "%.1f", step.speedKmh)} km/h")
                 applyRoutineSpeedWithRetry(step.speedKmh, waitForStartCountdown = false)
             }
         }
 
-        val autoStop = routine.autoStopMinute
-        if (autoStop != null && routineElapsedSeconds >= autoStop * 60) {
-            log("Rutina '${routine.name}' finalizada en min $autoStop → STOP")
+        val autoStop = routine.autoStopSeconds
+        if (autoStop != null && routineElapsedSeconds >= autoStop) {
+            log("Rutina '${routine.name}' finalizada en ${formatRoutineTime(autoStop)} → STOP")
             stopTreadmill()
         }
     }
@@ -304,7 +304,7 @@ class TreadmillBleController(private val appContext: Context) {
         val routine = activeRoutine ?: return -1
         var currentIdx = -1
         for (i in routine.steps.indices) {
-            if (routineElapsedSeconds >= routine.steps[i].minute * 60) {
+            if (routineElapsedSeconds >= routine.steps[i].atSeconds) {
                 currentIdx = i
             }
         }
@@ -313,13 +313,13 @@ class TreadmillBleController(private val appContext: Context) {
 
     /**
      * Returns a short description of the next scheduled event in the active routine, e.g.:
-     * "Próx: 5.0 km/h en 02:15" or "Fin auto en 04:10"
+     * "Próx: 5.0 km/h en 02:15" or "Parada auto en 04:10"
      */
     fun getNextRoutineEventSummary(): String? {
         val routine = activeRoutine ?: return null
-        val nextStep = routine.steps.firstOrNull { it.minute * 60 > routineElapsedSeconds }
+        val nextStep = routine.steps.firstOrNull { it.atSeconds > routineElapsedSeconds }
         if (nextStep != null) {
-            val remaining = (nextStep.minute * 60 - routineElapsedSeconds).coerceAtLeast(0)
+            val remaining = (nextStep.atSeconds - routineElapsedSeconds).coerceAtLeast(0)
             return String.format(
                 Locale.ROOT,
                 "Próx: %.1f km/h en %02d:%02d",
@@ -328,9 +328,9 @@ class TreadmillBleController(private val appContext: Context) {
                 remaining % 60
             )
         }
-        val autoStop = routine.autoStopMinute
-        if (autoStop != null && autoStop * 60 > routineElapsedSeconds) {
-            val remaining = (autoStop * 60 - routineElapsedSeconds).coerceAtLeast(0)
+        val autoStop = routine.autoStopSeconds
+        if (autoStop != null && autoStop > routineElapsedSeconds) {
+            val remaining = (autoStop - routineElapsedSeconds).coerceAtLeast(0)
             return String.format(
                 Locale.ROOT,
                 "Parada auto en %02d:%02d",

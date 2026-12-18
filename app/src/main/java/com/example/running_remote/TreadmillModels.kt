@@ -2,8 +2,10 @@ package com.example.running_remote
 
 import android.bluetooth.BluetoothDevice
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.UUID
 
 data class DiscoveredBleDevice(
@@ -28,16 +30,24 @@ enum class TreadmillRunState {
 }
 
 data class RoutineStep(
-    val minute: Int,
+    val atSeconds: Int,
     val speedKmh: Float
-)
+) {
+    val minutesPart: Int get() = atSeconds / 60
+    val secondsPart: Int get() = atSeconds % 60
+}
 
 data class TreadmillRoutine(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val steps: List<RoutineStep>,
-    val autoStopMinute: Int? = null
+    val autoStopSeconds: Int? = null
 )
+
+fun formatRoutineTime(totalSeconds: Int): String {
+    val safe = totalSeconds.coerceAtLeast(0)
+    return String.format(Locale.ROOT, "%02d:%02d", safe / 60, safe % 60)
+}
 
 object RoutineStorage {
     private const val KEY_ROUTINES = "saved_routines_json"
@@ -56,18 +66,29 @@ object RoutineStorage {
                 val obj = array.getJSONObject(i)
                 val id = obj.optString("id", UUID.randomUUID().toString())
                 val name = obj.optString("name", "Rutina")
-                val autoStop = if (obj.has("autoStopMinute") && !obj.isNull("autoStopMinute")) {
-                    obj.getInt("autoStopMinute")
-                } else {
-                    null
+
+                // Backwards compatible with older autoStopMinute field
+                val autoStopSec = when {
+                    obj.has("autoStopSeconds") && !obj.isNull("autoStopSeconds") ->
+                        obj.getInt("autoStopSeconds")
+                    obj.has("autoStopMinute") && !obj.isNull("autoStopMinute") ->
+                        obj.getInt("autoStopMinute") * 60
+                    else -> null
                 }
+
                 val stepsArray = obj.optJSONArray("steps") ?: JSONArray()
                 val steps = mutableListOf<RoutineStep>()
                 for (j in 0 until stepsArray.length()) {
                     val s = stepsArray.getJSONObject(j)
+                    // Backwards compatible with older minute field
+                    val atSec = if (s.has("atSeconds")) {
+                        s.optInt("atSeconds", 0)
+                    } else {
+                        s.optInt("minute", 0) * 60
+                    }
                     steps.add(
                         RoutineStep(
-                            minute = s.optInt("minute", 0),
+                            atSeconds = atSec.coerceAtLeast(0),
                             speedKmh = s.optDouble("speedKmh", 2.0).toFloat()
                         )
                     )
@@ -76,8 +97,8 @@ object RoutineStorage {
                     TreadmillRoutine(
                         id = id,
                         name = name,
-                        steps = steps.sortedBy { it.minute },
-                        autoStopMinute = autoStop
+                        steps = steps.sortedBy { it.atSeconds },
+                        autoStopSeconds = autoStopSec
                     )
                 )
             }
@@ -93,44 +114,44 @@ object RoutineStorage {
             val obj = JSONObject()
             obj.put("id", routine.id)
             obj.put("name", routine.name)
-            if (routine.autoStopMinute != null) {
-                obj.put("autoStopMinute", routine.autoStopMinute)
+            if (routine.autoStopSeconds != null) {
+                obj.put("autoStopSeconds", routine.autoStopSeconds)
             } else {
-                obj.put("autoStopMinute", JSONObject.NULL)
+                obj.put("autoStopSeconds", JSONObject.NULL)
             }
             val stepsArray = JSONArray()
-            for (step in routine.steps.sortedBy { it.minute }) {
+            for (step in routine.steps.sortedBy { it.atSeconds }) {
                 val s = JSONObject()
-                s.put("minute", step.minute)
+                s.put("atSeconds", step.atSeconds)
                 s.put("speedKmh", step.speedKmh.toDouble())
                 stepsArray.put(s)
             }
             obj.put("steps", stepsArray)
             array.put(obj)
         }
-        prefs.edit().putString(KEY_ROUTINES, array.toString()).apply()
+        prefs.edit { putString(KEY_ROUTINES, array.toString()) }
     }
 
     private fun defaultRoutines(): List<TreadmillRoutine> = listOf(
         TreadmillRoutine(
             name = "Intervalos 20 min",
             steps = listOf(
-                RoutineStep(minute = 0, speedKmh = 3.0f),
-                RoutineStep(minute = 5, speedKmh = 5.0f),
-                RoutineStep(minute = 12, speedKmh = 3.5f),
-                RoutineStep(minute = 16, speedKmh = 2.5f)
+                RoutineStep(atSeconds = 0, speedKmh = 3.0f),
+                RoutineStep(atSeconds = 5 * 60, speedKmh = 5.0f),
+                RoutineStep(atSeconds = 12 * 60, speedKmh = 3.5f),
+                RoutineStep(atSeconds = 16 * 60, speedKmh = 2.5f)
             ),
-            autoStopMinute = 20
+            autoStopSeconds = 20 * 60
         ),
         TreadmillRoutine(
             name = "Caminata progresiva 30 min",
             steps = listOf(
-                RoutineStep(minute = 0, speedKmh = 2.5f),
-                RoutineStep(minute = 8, speedKmh = 4.0f),
-                RoutineStep(minute = 15, speedKmh = 5.0f),
-                RoutineStep(minute = 25, speedKmh = 3.0f)
+                RoutineStep(atSeconds = 0, speedKmh = 2.5f),
+                RoutineStep(atSeconds = 8 * 60, speedKmh = 4.0f),
+                RoutineStep(atSeconds = 15 * 60, speedKmh = 5.0f),
+                RoutineStep(atSeconds = 25 * 60, speedKmh = 3.0f)
             ),
-            autoStopMinute = 30
+            autoStopSeconds = 30 * 60
         )
     )
 }

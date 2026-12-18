@@ -155,7 +155,7 @@ class TreadmillForegroundService : Service() {
             "Modo Manual • ${controller.connectedDeviceName ?: controller.savedAlias}"
         }
 
-        val durationMs = routine?.autoStopMinute?.let { it * 60_000L } ?: 0L
+        val durationMs = routine?.autoStopSeconds?.let { it * 1000L } ?: 0L
         val metadataBuilder = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
