@@ -1,23 +1,76 @@
-# Running Remote 🏃‍♂️📱
+<p align="center">
+  <img src="docs/app-icon.png" width="120" alt="Running Remote Icon" />
+</p>
 
-Mando a distancia Bluetooth Low Energy (BLE) minimalista para cintas de andar/correr compatibles con **FitShow** (como **Toputure**, **Urevo**, **Sperax**, etc.) y **FTMS**, escrito en **Kotlin + Jetpack Compose**.
+<h1 align="center">Running Remote</h1>
 
-Sustituye el mando físico RF/IR de la cinta conectándose directamente por Bluetooth desde cualquier móvil Android.
+<p align="center">
+  <strong>Mando a distancia Bluetooth (BLE) + Rutinas automáticas para cintas de andar/correr compatibles con FitShow y FTMS</strong><br/>
+  Sustituye el mando físico de tu walking pad por tu móvil Android — sin anuncios, sin cuentas y 100 % local.
+</p>
 
-## ✨ Características
+<p align="center">
+  <a href="https://github.com/cristinaoriol25/Running-remote/releases/latest">
+    <img src="https://img.shields.io/github/v/release/cristinaoriol25/Running-remote?label=Descargar%20APK&color=22C55E&style=for-the-badge" alt="Descargar última versión" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-38BDF8?style=for-the-badge&logo=android&logoColor=white" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin + Jetpack Compose" />
+</p>
 
-- **Interfaz tipo Mini Mando**: Pantalla LED con velocidad (`km/h`), tiempo y distancia en tiempo real.
-- **Control directo**: Botones **`START`**, **`STOP`**, **`+`** / **`−`** (`±0.5 km/h`) y accesos directos de velocidad (**`2`**, **`3`**, **`4`**, **`5` km/h**).
-- **Autodetección y Autoconexión**:
-  - Detecta cintas **Toputure / FitShow** aunque no emitan nombre Bluetooth inspeccionando el servicio anunciado (`0xFFF0` / `0xFFE0` / `0x1826`).
-  - Guarda automáticamente la dirección `MAC` de tu cinta la primera vez que te conectas y **se reconecta sola al abrir la app**.
-- **Soporte multiprotocolo**:
-  - **FitShow (`0xFFF0`)**: Tramas `[0x02, payload..., XOR_CHECKSUM, 0x03]` en `0xFFF2` (Write) y telemetría en `0xFFF1` (Notify).
-  - **FTMS Estándar (`0x1826`)**: Fitness Machine Control Point (`0x2AD9`) y Treadmill Data (`0x2ACD`).
-  - **Modo Hex Personalizado + Sniffer BLE integrado**: Monitor de paquetes en vivo para probar tramas hexadecimales personalizadas.
+---
 
-## 🚀 Compilación e Instalación
+## 📥 Descarga e Instalación (sin programar)
 
-1. Abre el proyecto en **Android Studio**.
-2. Conecta tu móvil Android por USB o genera el APK desde **Build > Generate App Bundles or APKs > Generate APKs**.
-3. Enciende la cinta (asegúrate de tener la app oficial de FitShow cerrada) y pulsa **Buscar Cinta Toputure** la primera vez.
+1. Ve a la pestaña **[Releases](https://github.com/cristinaoriol25/Running-remote/releases/latest)** y descarga el archivo **`Running-remote-v1.1.0.apk`** (o `app-release.apk`) en tu móvil Android.
+2. Ábrelo y pulsa **Instalar** *(si Android te pide permiso para instalar desde tu navegador/archivos, actívalo; si Play Protect avisa por ser una app fuera de Google Play, pulsa "Más detalles" → "Instalar de todas formas")*.
+3. **Cierra la app oficial FitShow** si la tienes abierta (las cintas BLE solo admiten una conexión a la vez).
+4. Enciende tu cinta, abre **Running Remote** y pulsa **Buscar Cinta BLE** arriba a la izquierda.
+5. Una vez conectada la primera vez, la app guarda tu cinta automáticamente y **se reconectará sola** cada vez que la abras.
+
+---
+
+## ✨ Funciones principales
+
+### 🎛️ Mando Manual
+- Pantalla tipo LED con **velocidad (`km/h`)**, estado (**`EN MARCHA`**, **`EN PAUSA`**, **`LISTA`**), **tiempo** y **distancia**.
+- Botones grandes **`+`** / **`−`** (`±0.5 km/h`), **`START / SEGUIR`**, **`PAUSA`** *(detiene la banda sin reiniciar el progreso)* y **`STOP`**.
+- Accesos directos de velocidad: **`2`**, **`3`**, **`4`** y **`5` km/h**.
+
+### ⏱️ Rutinas personalizadas por minutos
+- Crea, edita y guarda tantas rutinas como quieras (ej. `Min 0 → 3.0 km/h`, `Min 8 → 5.0 km/h`, `Min 15 → 3.0 km/h`).
+- **Parada automática opcional** al llegar al minuto final.
+- **Cuenta atrás en directo** del próximo cambio de velocidad para que no te pille por sorpresa.
+- **Pausar / Reanudar** sincronizado con la cinta, **Pasar a Manual** en cualquier instante sin frenar la cinta, o **STOP** total.
+
+### 🔒 Control en pantalla bloqueada (tipo reproductor de música)
+- Al iniciar la cinta o una rutina, aparece una **notificación multimedia persistente** visible incluso con el teléfono bloqueado (sin cortar tu música o podcasts).
+- Controla **`−0.5 km/h`**, **Pausa / Reanudar**, **`+0.5 km/h`** y **`STOP`** sin desbloquear el móvil.
+- Mantiene la conexión BLE y el temporizador de rutinas activos en segundo plano (`ForegroundService`). Al pulsar **STOP**, la notificación se cierra automáticamente.
+
+---
+
+## 🏃‍♀️ Cintas compatibles
+
+Funciona con la mayoría de cintas económicas / walking pads que usen **FitShow** o el estándar Bluetooth **FTMS (`0x1826`)**, por ejemplo:
+- **Toputure** *(probada directamente, incluida detección automática aunque la cinta no emita nombre BLE)*
+- **Urevo**, **Sperax**, **WalkingPad / FitShow**, y otras cintas genéricas con módulo BLE `0xFFF0` / `0xFFE0` o `0x1826`.
+
+> **¿Tu cinta usa un comando distinto?** Pulsa **Protocolo** arriba a la derecha para cambiar entre **FitShow (`FFF0`)**, **FTMS (`1826`)** o **Hex Personalizado**, y abre **Log** para inspeccionar en tiempo real los servicios y tramas hexadecimales BLE.
+
+---
+
+## 🛠️ Detalles técnicos del protocolo
+
+| Protocolo | Servicio BLE | Escritura | Telemetría (Notify) | Comandos principales |
+|---|---|---|---|---|
+| **FitShow** | `0xFFF0` / `0xFFE0` | `0xFFF2` | `0xFFF1` | `02 <payload> <XOR> 03` (`53 01` Start/Resume, `53 02 <vel×10> 00` Velocidad, `53 0A` / `53 06` Pausa, `53 03` Stop, `51` Heartbeat) |
+| **FTMS** | `0x1826` | `0x2AD9` | `0x2ACD` | `00` Request Control, `07` Start/Resume, `08 02` Pause, `08 01` Stop, `02 <uint16>` Set Speed |
+
+## 💻 Compilar desde el código fuente
+
+```bash
+git clone https://github.com/cristinaoriol25/Running-remote.git
+cd Running-remote
+./gradlew :app:assembleRelease
+```
+El APK firmado se genera en `app/build/outputs/apk/release/app-release.apk`.
