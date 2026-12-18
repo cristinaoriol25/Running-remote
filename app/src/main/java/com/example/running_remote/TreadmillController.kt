@@ -93,13 +93,16 @@ class TreadmillBleController(private val appContext: Context) {
     private var writeCharacteristic: BluetoothGattCharacteristic? = null
 
     private var lastFitShowStatus: Int = -1
+    private var lastReportedSpeedKmh: Float = 0f
     private var lastStartCommandMs: Long = 0L
     private var speedBeforePause: Float = 2.0f
     private var localSessionSeconds: Int = 0
     private val triggeredRoutineStepIndices = mutableSetOf<Int>()
 
     private var pendingPauseFallbackRunnable: Runnable? = null
-    private var pendingRoutineStartSpeedRunnable: Runnable? = null
+    private var pendingRoutineSpeedRunnable: Runnable? = null
+    private var pendingRoutineTargetSpeed: Float? = null
+    private var pendingRoutineSpeedRetriesLeft: Int = 0
 
     init {
         routines.addAll(RoutineStorage.load(prefs))
@@ -204,21 +207,65 @@ class TreadmillBleController(private val appContext: Context) {
         if (initialStepIndex >= 0) {
             val initialSpeed = normalized.steps[initialStepIndex].speedKmh
             triggeredRoutineStepIndices.add(initialStepIndex)
-            if (wasRunning) {
-                setSpeed(initialSpeed, fromRoutine = true)
-            } else {
-                // Give treadmill ~2.5s after START command to engage belt before setting target speed
-                val runnable = Runnable {
-                    if (activeRoutine?.id == normalized.id && runState == TreadmillRunState.RUNNING && !isRoutinePaused) {
-                        setSpeed(initialSpeed, fromRoutine = true)
-                    }
-                }
-                pendingRoutineStartSpeedRunnable = runnable
-                mainHandler.postDelayed(runnable, 2500L)
-            }
+            targetSpeedKmh = initialSpeed
+            applyRoutineSpeedWithRetry(
+                speedKmh = initialSpeed,
+                waitForStartCountdown = !wasRunning
+            )
         }
 
         TreadmillForegroundService.startOrUpdate(appContext)
+    }
+
+    private fun applyRoutineSpeedWithRetry(speedKmh: Float, waitForStartCountdown: Boolean) {
+        cancelPendingRoutineRunnables()
+        pendingRoutineTargetSpeed = speedKmh
+        pendingRoutineSpeedRetriesLeft = if (waitForStartCountdown) 7 else 4
+
+        if (!waitForStartCountdown) {
+            setSpeed(speedKmh, fromRoutine = true)
+            scheduleRoutineSpeedVerification(delayMs = 1200L)
+        } else {
+            // Wait for 3-2-1 start countdown (status == 3 triggers early, fallback starts at 3.5s)
+            scheduleRoutineSpeedVerification(delayMs = 3500L)
+        }
+    }
+
+    private fun scheduleRoutineSpeedVerification(delayMs: Long) {
+        pendingRoutineSpeedRunnable?.let { mainHandler.removeCallbacks(it) }
+        val runnable = Runnable {
+            val target = pendingRoutineTargetSpeed ?: return@Runnable
+            if (activeRoutine == null || runState != TreadmillRunState.RUNNING || isRoutinePaused) {
+                pendingRoutineTargetSpeed = null
+                return@Runnable
+            }
+
+            // If telemetry already confirms treadmill reached target speed, we're done!
+            val confirmedByTelemetry = lastReportedSpeedKmh > 0f &&
+                kotlin.math.abs(lastReportedSpeedKmh - target) < 0.15f &&
+                (lastFitShowStatus == 3 || protocolMode != ProtocolMode.FITSHOW)
+            if (confirmedByTelemetry) {
+                pendingRoutineTargetSpeed = null
+                return@Runnable
+            }
+
+            // If FitShow explicitly reports countdown (status == 2), wait without burning retries
+            if (protocolMode == ProtocolMode.FITSHOW && lastFitShowStatus == 2) {
+                scheduleRoutineSpeedVerification(800L)
+                return@Runnable
+            }
+
+            if (pendingRoutineSpeedRetriesLeft > 0) {
+                pendingRoutineSpeedRetriesLeft--
+                log("Aplicando velocidad de rutina: ${String.format(Locale.ROOT, "%.1f", target)} km/h")
+                setSpeed(target, fromRoutine = true)
+                scheduleRoutineSpeedVerification(1300L)
+            } else {
+                pendingRoutineTargetSpeed = null
+            }
+        }
+        pendingRoutineSpeedRunnable = runnable
+        mainHandler.postDelayed(runnable, delayMs)
     }
 
     fun cancelRoutineToManual() {
@@ -242,7 +289,7 @@ class TreadmillBleController(private val appContext: Context) {
             if (i !in triggeredRoutineStepIndices && routineElapsedSeconds >= step.minute * 60) {
                 triggeredRoutineStepIndices.add(i)
                 log("Rutina '${routine.name}' (min ${step.minute}) → ${String.format(Locale.ROOT, "%.1f", step.speedKmh)} km/h")
-                setSpeed(step.speedKmh, fromRoutine = true)
+                applyRoutineSpeedWithRetry(step.speedKmh, waitForStartCountdown = false)
             }
         }
 
@@ -600,6 +647,7 @@ class TreadmillBleController(private val appContext: Context) {
         // FitShow status frame: 02 51 <status> <speed_x10> <incline> <timeL> <timeH> <distL> <distH> ...
         if (bytes.size >= 5 && bytes[0] == 0x02.toByte() && (bytes[1] == 0x51.toByte() || bytes[1] == 0x53.toByte())) {
             val status = bytes[2].toInt() and 0xFF
+            val prevStatus = lastFitShowStatus
             if (bytes[1] == 0x51.toByte()) {
                 lastFitShowStatus = status
             }
@@ -607,11 +655,13 @@ class TreadmillBleController(private val appContext: Context) {
                 val speedTenths = bytes[3].toInt() and 0xFF
                 val timeSec = (bytes[5].toInt() and 0xFF) or ((bytes[6].toInt() and 0xFF) shl 8)
                 val dist = (bytes[7].toInt() and 0xFF) or ((bytes[8].toInt() and 0xFF) shl 8)
-                val withinStartGrace = (SystemClock.elapsedRealtime() - lastStartCommandMs) < 5000L
+                val withinStartGrace = (SystemClock.elapsedRealtime() - lastStartCommandMs) < 9000L
 
                 mainHandler.post {
-                    currentSpeedKmh = speedTenths / 10f
-                    if (currentSpeedKmh > 0f) {
+                    val reportedSpeed = speedTenths / 10f
+                    lastReportedSpeedKmh = reportedSpeed
+                    currentSpeedKmh = reportedSpeed
+                    if (currentSpeedKmh > 0f && pendingRoutineTargetSpeed == null) {
                         targetSpeedKmh = currentSpeedKmh
                     }
                     elapsedSeconds = timeSec
@@ -625,6 +675,17 @@ class TreadmillBleController(private val appContext: Context) {
                                 ensureSessionTickerRunning()
                                 TreadmillForegroundService.startOrUpdate(appContext)
                             }
+                            // As soon as treadmill finishes 3-2-1 countdown and enters Running,
+                            // trigger pending routine speed promptly!
+                            val pending = pendingRoutineTargetSpeed
+                            if (pending != null) {
+                                if (kotlin.math.abs(reportedSpeed - pending) < 0.15f) {
+                                    pendingRoutineTargetSpeed = null
+                                    pendingRoutineSpeedRunnable?.let { mainHandler.removeCallbacks(it) }
+                                } else if (prevStatus != 3) {
+                                    scheduleRoutineSpeedVerification(delayMs = 350L)
+                                }
+                            }
                         }
                         10 -> { // 0x0A Paused
                             cancelPendingPauseFallback()
@@ -637,6 +698,7 @@ class TreadmillBleController(private val appContext: Context) {
                         0, 1 -> { // Standby / Stopped
                             if (!withinStartGrace && runState == TreadmillRunState.RUNNING) {
                                 // Treadmill was stopped externally (e.g. physical remote or safety key)
+                                cancelPendingRoutineRunnables()
                                 runState = TreadmillRunState.STOPPED
                                 activeRoutine = null
                                 isRoutinePaused = false
@@ -648,7 +710,10 @@ class TreadmillBleController(private val appContext: Context) {
                 }
                 return
             } else if (bytes[1] == 0x51.toByte() && status == 0) {
-                mainHandler.post { currentSpeedKmh = 0f }
+                mainHandler.post {
+                    lastReportedSpeedKmh = 0f
+                    currentSpeedKmh = 0f
+                }
             }
         }
         log("RX [${shortUuid(uuid.toString())}]: $hex")
@@ -670,7 +735,9 @@ class TreadmillBleController(private val appContext: Context) {
                 // FitShow SYS_CONTROL_START / RESUME (0x53 0x01)
                 sendFitShowPayload(byteArrayOf(0x53, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00))
                 mainHandler.post {
-                    if (currentSpeedKmh == 0f && !wasPaused) targetSpeedKmh = 1.5f
+                    if (currentSpeedKmh == 0f && !wasPaused && !keepRoutine) {
+                        targetSpeedKmh = 1.5f
+                    }
                 }
             }
             ProtocolMode.FTMS -> {
@@ -742,11 +809,7 @@ class TreadmillBleController(private val appContext: Context) {
             }
             startTreadmill(keepRoutine = true)
             if (expectedRoutineSpeed != null) {
-                mainHandler.postDelayed({
-                    if (activeRoutine?.id == routine?.id && runState == TreadmillRunState.RUNNING && !isRoutinePaused) {
-                        setSpeed(expectedRoutineSpeed, fromRoutine = true)
-                    }
-                }, 2200L)
+                applyRoutineSpeedWithRetry(expectedRoutineSpeed, waitForStartCountdown = true)
             }
         } else {
             startTreadmill(keepRoutine = activeRoutine != null)
@@ -868,20 +931,27 @@ class TreadmillBleController(private val appContext: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun sendRawBytes(bytes: ByteArray, silentLog: Boolean = false) {
+    fun sendRawBytes(bytes: ByteArray, silentLog: Boolean = false, retryCount: Int = 0) {
         val gatt = bluetoothGatt
         val ch = writeCharacteristic
         if (gatt == null || ch == null) {
             if (!silentLog) log("No conectado a característica de escritura")
             return
         }
+
+        // Delay heartbeat poll slightly whenever sending a control command to avoid GATT busy collisions
+        if (!silentLog && protocolMode == ProtocolMode.FITSHOW) {
+            mainHandler.removeCallbacks(pollRunnable)
+            mainHandler.postDelayed(pollRunnable, 1100L)
+        }
+
         val writeType = if ((ch.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         } else {
             BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            gatt.writeCharacteristic(ch, bytes, writeType)
+        val writeAccepted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            gatt.writeCharacteristic(ch, bytes, writeType) == android.bluetooth.BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION")
             ch.writeType = writeType
@@ -890,6 +960,14 @@ class TreadmillBleController(private val appContext: Context) {
             @Suppress("DEPRECATION")
             gatt.writeCharacteristic(ch)
         }
+
+        if (!writeAccepted && !silentLog && retryCount < 3) {
+            mainHandler.postDelayed({
+                sendRawBytes(bytes, silentLog = false, retryCount = retryCount + 1)
+            }, 200L)
+            return
+        }
+
         if (!silentLog) {
             log("TX: ${bytes.toHexString()}")
         }
@@ -906,8 +984,10 @@ class TreadmillBleController(private val appContext: Context) {
     }
 
     private fun cancelPendingRoutineRunnables() {
-        pendingRoutineStartSpeedRunnable?.let { mainHandler.removeCallbacks(it) }
-        pendingRoutineStartSpeedRunnable = null
+        pendingRoutineSpeedRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRoutineSpeedRunnable = null
+        pendingRoutineTargetSpeed = null
+        pendingRoutineSpeedRetriesLeft = 0
     }
 
     private fun shortUuid(uuid: String): String =
