@@ -19,6 +19,18 @@
 
 ---
 
+## 📱 Capturas de pantalla
+
+<p align="center">
+  <img src="docs/screenshot-1.jpg" width="240" alt="Captura 1 - Running Remote" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshot-2.jpg" width="240" alt="Captura 2 - Running Remote" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshot-3.jpg" width="240" alt="Captura 3 - Running Remote" />
+</p>
+
+---
+
 ## 📥 Descarga e Instalación (sin programar)
 
 1. Ve a **[Releases (v1.1.0)](https://github.com/cristinaoriol25/Running-remote/releases/latest)** y descarga el archivo **[`Running-remote-v1.1.0.apk`](https://github.com/cristinaoriol25/Running-remote/releases/latest/download/Running-remote-v1.1.0.apk)** en tu móvil Android.
